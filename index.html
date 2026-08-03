@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>Pavement Condition Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<style>
+:root{
+  --bg:#0b0b0b;
+  --panel:#0f0f0f;
+  --panel2:#0a0a0a;
+  --border:#2a2a2a;
+  --text:#f2f2f2;
+  --muted:#bdbdbd;
+
+  --good:#00b050;
+  --sat:#92d050;
+  --fair:#ffd966;
+  --poor:#f4b183;
+  --vpoor:#ff0000;
+  --serious:#cc0000;
+  --failed:#7a0000;
+
+  --shadow: 0 8px 20px rgba(0,0,0,.55);
+  --radius: 10px;
+}
+
+*{ box-sizing:border-box; }
+html,body{ height:100%; }
+
+body{
+  margin:0;
+  background: #000;
+  color:var(--text);
+  font-family: Arial, Helvetica, sans-serif;
+  overflow:hidden;
+}
+
+.app{
+  height:100vh;
+  display:grid;
+  grid-template-rows: 42px 1fr;
+  min-height:0;
+}
+
+.topbar{
+  display:grid;
+  grid-template-columns: 260px 1fr 42px;
+  align-items:center;
+  background: linear-gradient(180deg,#000,#050505);
+  border-bottom:1px solid var(--border);
+  min-height:42px;
+}
+
+.brand{
+  height:42px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:0 12px;
+  border-right:1px solid var(--border);
+  font-weight:700;
+  font-size:13px;
+  white-space:nowrap;
+}
+.brand .ico{
+  display:inline-flex;
+  width:18px;height:18px;
+  align-items:center;justify-content:center;
+  border:1px solid #2b2b2b;
+  border-radius:4px;
+  background:#0a0a0a;
+  font-size:12px;
+}
+
+.filters{
+  height:42px;
+  display:grid;
+  grid-template-columns: 220px 220px 320px 180px;
+  align-items:stretch;
+  min-width:0;
+}
+
+.filter{
+  height:42px;
+  padding:6px 10px;
+  border-right:1px solid var(--border);
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  position:relative;
+}
+.filter:last-child{ border-right:none; }
+
+.filter .label{
+  font-size:10px;
+  color:#d9d9d9;
+  opacity:.9;
+  white-space:nowrap;
+}
+.filter .sub{
+  font-size:9px;
+  color:#9a9a9a;
+  margin-top:2px;
+}
+.filter .stack{
+  display:flex;
+  flex-direction:column;
+  line-height:1.1;
+  min-width:0;
+}
+.filter input,
+.filter select{
+  height:26px;
+  background:#0a0a0a;
+  color:#fff;
+  border:1px solid #2a2a2a;
+  border-radius:6px;
+  padding:0 8px;
+  outline:none;
+  width:100%;
+  min-width:0;
+}
+.filter input::placeholder{ color:#7f7f7f; }
+.filter .control{ flex:1; min-width:0; }
+
+#pciSlider{
+  height:6px !important;
+  padding:0 !important;
+  border-radius:999px;
+  background: linear-gradient(90deg, var(--vpoor), var(--poor), var(--fair), var(--sat), var(--good));
+}
+
+/* Road multi-select dropdown */
+.roadDrop{
+  position:absolute;
+  top:42px;
+  left:10px;
+  right:10px;
+  background: linear-gradient(180deg,#0f0f0f,#070707);
+  border:1px solid #2a2a2a;
+  border-radius:12px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.65);
+  padding:10px;
+  z-index:25;
+  display:none;
+}
+.roadDrop.open{ display:block; }
+
+.roadDrop .hint{
+  font-size:10px;
+  color:#aaa;
+  margin-bottom:8px;
+}
+
+#roadList{
+  max-height:260px;
+  overflow:auto;
+  border:1px solid #2a2a2a;
+  border-radius:10px;
+  padding:6px;
+  background:#0a0a0a;
+}
+.roadItem{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:6px 6px;
+  border-bottom:1px solid #151515;
+  font-size:12px;
+}
+.roadItem:last-child{ border-bottom:none; }
+.roadItem label{ cursor:pointer; flex:1; color:#eaeaea; }
+.roadItem input{ cursor:pointer; }
+
+.roadDrop .actions{
+  display:flex;
+  gap:8px;
+  margin-top:8px;
+}
+.roadDrop button{
+  background:#0a0a0a;
+  color:#fff;
+  border:1px solid #2a2a2a;
+  border-radius:10px;
+  padding:6px 10px;
+  cursor:pointer;
+  font-size:11px;
+}
+.roadDrop button:hover{ border-color:#444; }
+
+.topMenu{
+  height:42px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-left:1px solid var(--border);
+  font-size:18px;
+  color:#cfcfcf;
+  user-select:none;
+  cursor:pointer;
+}
+
+.main{
+  min-height:0;
+  display:grid;
+  grid-template-columns: 340px 1fr 340px;
+}
+
+.left, .right{
+  min-height:0;
+  background: #000;
+  padding:10px;
+  overflow:auto;
+}
+.left{ border-right:1px solid var(--border); }
+.right{ border-left:1px solid var(--border); }
+
+.card{
+  background: linear-gradient(180deg,#0f0f0f,#080808);
+  border:1px solid #2a2a2a;
+  border-radius:12px;
+  box-shadow: var(--shadow);
+  padding:10px;
+  margin-bottom:10px;
+}
+.cardTitle{
+  font-size:11px;
+  font-weight:700;
+  color:#fff;
+  text-align:center;
+  margin:2px 0 8px;
+}
+
+.kpi{
+  display:flex;
+  align-items:flex-end;
+  justify-content:flex-start;
+  gap:10px;
+  padding:8px 10px;
+}
+.kpi .value{
+  font-size:56px;
+  font-weight:900;
+  letter-spacing:.5px;
+  line-height:1;
+}
+.kpi .unit{
+  font-size:20px;
+  font-weight:800;
+  color:#d8d8d8;
+  padding-bottom:6px;
+}
+
+.chartBox{ height:220px; }
+.chartSmall{ height:150px; }
+
+.row2{
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+  gap:10px;
+}
+.row2 .card{ margin-bottom:0; }
+
+.center{
+  position:relative;
+  min-height:0;
+  background:#111;
+}
+#map{ position:absolute; inset:0; }
+
+.legendList{
+  display:grid;
+  gap:7px;
+  padding:6px 8px 10px;
+}
+.legendItem{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:11px;
+}
+.legendSwatch{
+  width:32px;
+  height:5px;
+  border-radius:999px;
+}
+
+.about{
+  font-size:11px;
+  color:#d0d0d0;
+  line-height:1.45;
+  padding:6px 8px 2px;
+}
+
+.maplibregl-ctrl{
+  background:#0b0b0b !important;
+  border:1px solid #2a2a2a !important;
+  border-radius:10px !important;
+  box-shadow: 0 10px 24px rgba(0,0,0,.45) !important;
+}
+.maplibregl-ctrl button{ filter: invert(1) grayscale(1) brightness(1.4); }
+.maplibregl-popup-content{
+  background:#0b0b0b;
+  color:#fff;
+  border:1px solid #2a2a2a;
+  border-radius:10px;
+  box-shadow: 0 12px 30px rgba(0,0,0,.55);
+}
+.maplibregl-popup-tip{
+  border-top-color:#0b0b0b !important;
+  border-bottom-color:#0b0b0b !important;
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">
+      <span class="ico">🛣</span>
+      Pavement Condition Dashboard
+    </div>
+
+    <div class="filters">
+      <div class="filter">
+        <div class="stack">
+          <div class="label">PCI Value Slider</div>
+          <div class="sub">0 - 100</div>
+        </div>
+        <div class="control">
+          <input id="pciSlider" type="range" min="0" max="100" value="0">
+        </div>
+        <div style="width:42px;text-align:right;font-size:11px;color:#fff;">
+          <span id="pciVal">0</span>
+        </div>
+      </div>
+
+      <div class="filter">
+        <div class="stack">
+          <div class="label">Select District</div>
+          <div class="sub">All / District</div>
+        </div>
+        <div class="control">
+          <select id="districtSelect"><option value="">All</option></select>
+        </div>
+      </div>
+
+      <!-- Road filter -->
+      <div class="filter" id="roadFilterBox">
+        <div class="stack">
+          <div class="label">Search by Road Name</div>
+          <div class="sub">type 2+ letters</div>
+        </div>
+        <div class="control">
+          <input id="roadQuery" placeholder="e.g. sheikh">
+          <div class="roadDrop" id="roadDrop">
+            <div class="hint">Type 2+ letters ya district select karo. Phir roads list se select karo (multi).</div>
+
+            <div id="roadList"></div>
+
+            <div class="actions">
+              <button id="btnRoadClear" type="button">Clear</button>
+              <button id="btnRoadSelectAll" type="button">Select All</button>
+              <button id="btnRoadZoom" type="button">Zoom</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter">
+        <div class="stack">
+          <div class="label">Select a number</div>
+          <div class="sub">Length (km)</div>
+        </div>
+        <div class="control">
+          <select id="lenSelect">
+            <option value="">Any</option>
+            <option value="2">2</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="topMenu" id="menuBtn" title="Open Road Multi Select">≡</div>
+  </div>
+
+  <div class="main">
+    <div class="left">
+      <div class="card">
+        <div class="kpi">
+          <div class="value" id="kpiKm">0</div>
+          <div class="unit">km</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardTitle">Pavement Condition Index Chart</div>
+        <div class="chartBox"><canvas id="pieChart"></canvas></div>
+      </div>
+
+      <div class="row2">
+        <div class="card">
+          <div class="cardTitle">Road Classification Chart</div>
+          <div class="chartSmall"><canvas id="classChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="cardTitle">Surface Type Chart</div>
+          <div class="chartSmall"><canvas id="surfaceChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="center">
+      <div id="map"></div>
+    </div>
+
+    <div class="right">
+      <div class="card">
+        <div class="cardTitle">Pavement Condition Rating</div>
+        <div class="legendList">
+          <div class="legendItem"><div class="legendSwatch" style="background:var(--good)"></div>GOOD</div>
+          <div class="legendItem"><div class="legendSwatch" style="background:var(--sat)"></div>SATISFACTORY</div>
+          <div class="legendItem"><div class="legendSwatch" style="background:var(--fair)"></div>FAIR</div>
+          <div class="legendItem"><div class="legendSwatch" style="background:var(--poor)"></div>POOR</div>
+          <div class="legendItem"><div class="legendSwatch" style="background:var(--vpoor)"></div>VERY POOR</div>
+          <div class="legendItem"><div class="legendSwatch" style="background:var(--serious)"></div>SERIOUS</div>
+          <div class="legendItem"><div class="legendSwatch" style="background:var(--failed)"></div>FAILED</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="cardTitle">Pavement Condition Index (PCI)</div>
+        <div class="about">
+          The Pavement Condition Index (PCI) rates pavement condition on a scale of 0–100 and
+          supports maintenance prioritization by indicating surface distress and overall health.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+
+<script>
+/* =========================
+   CONFIG
+========================= */
+const API_BASE = "http://localhost:4000/api";
+
+const LAYER_ID = "pci_web";
+const TILE_URL = `http://localhost:3000/${LAYER_ID}/{z}/{x}/{y}`;
+const TILEJSON_URL = `http://localhost:3000/${LAYER_ID}`;
+
+const SOURCE_LAYER = LAYER_ID;
+const VECTOR_SOURCE = "pci";
+const LINE_LAYER = "pci-line";
+
+/* columns */
+const COL_PCI = "pci";
+const COL_DISTRICT = "district";
+const COL_ROAD = "road_name";
+const COL_RATING = "pci_rating";
+const COL_LENKM = "length_km";
+const COL_BRANCH = "branch_use";
+const COL_SURFACE = "surface_ty";
+
+/* =========================
+   DOM
+========================= */
+const pciSlider = document.getElementById("pciSlider");
+const pciVal = document.getElementById("pciVal");
+const districtSelect = document.getElementById("districtSelect");
+const lenSelect = document.getElementById("lenSelect");
+
+const roadQuery = document.getElementById("roadQuery");
+const roadDrop = document.getElementById("roadDrop");
+const roadList = document.getElementById("roadList");
+
+const menuBtn = document.getElementById("menuBtn");
+const btnRoadClear = document.getElementById("btnRoadClear");
+const btnRoadSelectAll = document.getElementById("btnRoadSelectAll");
+const btnRoadZoom = document.getElementById("btnRoadZoom");
+
+/* selected roads state */
+const selectedRoads = new Set();
+
+/* =========================
+   UTILS
+========================= */
+const throttle = (fn, ms=250) => {
+  let last=0, t=null, saved=null;
+  return (...args)=>{
+    const now=Date.now();
+    if(now-last>=ms){ last=now; fn(...args); }
+    else{
+      saved=args;
+      if(!t){
+        t=setTimeout(()=>{ t=null; last=Date.now(); fn(...saved); }, ms-(now-last));
+      }
+    }
+  };
+};
+
+function safeNum(v){
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeRating(r){
+  const s = String(r||"").trim().toUpperCase();
+  if (!s) return "OTHER";
+  if (s.includes("GOOD")) return "GOOD";
+  if (s.includes("SAT")) return "SATISFACTORY";
+  if (s.includes("FAIR")) return "FAIR";
+  if (s.includes("VERY")) return "VERY POOR";
+  if (s.includes("POOR")) return "POOR";
+  if (s.includes("SERIOUS")) return "SERIOUS";
+  if (s.includes("FAIL")) return "FAILED";
+  return "OTHER";
+}
+
+function openRoadDrop(){ roadDrop.classList.add("open"); }
+function closeRoadDrop(){ roadDrop.classList.remove("open"); }
+function toggleRoadDrop(){ roadDrop.classList.toggle("open"); }
+
+/* bbox from rendered features for zoom */
+function bboxFromRendered(){
+  const feats = map.queryRenderedFeatures({ layers: [LINE_LAYER] });
+  if (!feats.length) return null;
+
+  let minX=Infinity, minY=Infinity, maxX=-Infinity, maxY=-Infinity;
+
+  for (const f of feats) {
+    const g = f.geometry;
+    const lines = g.type === "LineString" ? [g.coordinates]
+               : g.type === "MultiLineString" ? g.coordinates
+               : [];
+    for (const line of lines){
+      for (const c of line){
+        minX = Math.min(minX, c[0]);
+        minY = Math.min(minY, c[1]);
+        maxX = Math.max(maxX, c[0]);
+        maxY = Math.max(maxY, c[1]);
+      }
+    }
+  }
+  return [[minX,minY],[maxX,maxY]];
+}
+
+/* =========================
+   MAP
+========================= */
+const map = new maplibregl.Map({
+  container: "map",
+  style: {
+    version: 8,
+    sources: {
+      osm: {
+        type: "raster",
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        tileSize: 256
+      },
+      [VECTOR_SOURCE]: {
+        type: "vector",
+        tiles: [TILE_URL],
+        minzoom: 0,
+        maxzoom: 14
+      }
+    },
+    layers: [
+      { id: "osm", type: "raster", source: "osm" },
+      {
+        id: LINE_LAYER,
+        type: "line",
+        source: VECTOR_SOURCE,
+        "source-layer": SOURCE_LAYER,
+        paint: {
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 10, 2.2, 14, 5.2],
+          "line-color": [
+            "case",
+            ["!", ["has", COL_PCI]], "#999999",
+            [">=", ["to-number", ["get", COL_PCI]], 80], "#00b050",
+            [">=", ["to-number", ["get", COL_PCI]], 60], "#92d050",
+            [">=", ["to-number", ["get", COL_PCI]], 40], "#ffd966",
+            [">=", ["to-number", ["get", COL_PCI]], 20], "#f4b183",
+            "#ff0000"
+          ],
+          "line-opacity": 0.95
+        }
+      }
+    ]
+  },
+  center: [68, 27],
+  zoom: 5
+});
+
+map.addControl(new maplibregl.NavigationControl(), "top-right");
+
+/* =========================
+   CHARTS
+========================= */
+const commonChartOpts = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: false,
+  plugins: { legend: { labels: { color: "#fff" } } }
+};
+
+const pieChart = new Chart(document.getElementById("pieChart"), {
+  type: "pie",
+  data: {
+    labels: ["GOOD","SATISFACTORY","FAIR","POOR","VERY POOR","SERIOUS","FAILED"],
+    datasets: [{
+      data: [0,0,0,0,0,0,0],
+      backgroundColor: ["#00b050","#92d050","#ffd966","#f4b183","#ff0000","#cc0000","#7a0000"],
+      borderColor: "#0b0b0b",
+      borderWidth: 2
+    }]
+  },
+  options: commonChartOpts
+});
+
+const classChart = new Chart(document.getElementById("classChart"), {
+  type: "bar",
+  data: { labels: ["ARTERIAL","COLLECTOR","LOCAL"], datasets: [{ label:"Count", data:[0,0,0] }] },
+  options: {
+    ...commonChartOpts,
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ ticks:{ color:"#fff" }, grid:{ color:"#222" } },
+      y:{ ticks:{ color:"#fff" }, grid:{ color:"#222" } }
+    }
+  }
+});
+
+const surfaceChart = new Chart(document.getElementById("surfaceChart"), {
+  type: "bar",
+  data: { labels: ["ASPHALT","PCC","OTHER"], datasets: [{ label:"Count", data:[0,0,0] }] },
+  options: {
+    ...commonChartOpts,
+    plugins:{ legend:{ display:false } },
+    scales:{
+      x:{ ticks:{ color:"#fff" }, grid:{ color:"#222" } },
+      y:{ ticks:{ color:"#fff" }, grid:{ color:"#222" } }
+    }
+  }
+});
+
+/* =========================
+   API LOADING
+========================= */
+async function loadDistricts(){
+  const r = await fetch(`${API_BASE}/districts`);
+  const districts = await r.json();
+
+  districtSelect.innerHTML = `<option value="">All</option>`;
+  for (const d of districts){
+    const o = document.createElement("option");
+    o.value = d;
+    o.textContent = d;
+    districtSelect.appendChild(o);
+  }
+}
+
+function renderRoadsList(roads){
+  roadList.innerHTML = "";
+
+  if (!roads || !roads.length){
+    const div = document.createElement("div");
+    div.style.color = "#9a9a9a";
+    div.style.fontSize = "11px";
+    div.style.padding = "8px";
+    div.textContent = "No roads found (try typing more letters).";
+    roadList.appendChild(div);
+    return;
+  }
+
+  for (const name of roads){
+    const row = document.createElement("div");
+    row.className = "roadItem";
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = selectedRoads.has(name);
+
+    const lab = document.createElement("label");
+    lab.textContent = name;
+
+    cb.addEventListener("change", () => {
+      if (cb.checked) selectedRoads.add(name);
+      else selectedRoads.delete(name);
+      applyFilter();
+    });
+
+    // clicking label toggles checkbox
+    lab.addEventListener("click", () => {
+      cb.checked = !cb.checked;
+      cb.dispatchEvent(new Event("change"));
+    });
+
+    row.appendChild(cb);
+    row.appendChild(lab);
+    roadList.appendChild(row);
+  }
+}
+
+async function loadRoads(){
+  const dist = (districtSelect.value || "").trim();
+  const q = (roadQuery.value || "").trim();
+
+  // same as your hint: 2+ letters OR district selected
+  if (!dist && q.length < 2){
+    renderRoadsList([]);
+    return;
+  }
+
+  const url = new URL(`${API_BASE}/roads`);
+  if (dist) url.searchParams.set("district", dist);
+  if (q) url.searchParams.set("q", q);
+  url.searchParams.set("limit", "500");
+
+  const r = await fetch(url.toString());
+  const roads = await r.json();
+  renderRoadsList(roads);
+}
+
+/* =========================
+   FILTER
+========================= */
+function buildFilter() {
+  const f = ["all"];
+
+  // PCI >= slider
+  const minPCI = Number(pciSlider.value);
+  f.push([">=", ["to-number", ["get", COL_PCI]], minPCI]);
+
+  // district
+  const dist = (districtSelect.value || "").trim();
+  if (dist) f.push(["==", ["get", COL_DISTRICT], dist]);
+
+  // length
+  const len = lenSelect.value ? Number(lenSelect.value) : null;
+  if (len !== null && Number.isFinite(len)) {
+    f.push(["<=", ["to-number", ["get", COL_LENKM]], len]);
+  }
+
+  // selected roads (multi)
+  if (selectedRoads.size){
+    f.push(["in", ["get", COL_ROAD], ["literal", Array.from(selectedRoads)]]);
+  }
+
+  return f;
+}
+
+function applyFilter() {
+  map.setFilter(LINE_LAYER, buildFilter());
+  updateDashboardThrottled();
+}
+
+/* =========================
+   DASHBOARD (viewport based)
+========================= */
+function updateDashboardFromViewport() {
+  const feats = map.queryRenderedFeatures({ layers: [LINE_LAYER] });
+
+  let totalKm = 0;
+  const pie = {GOOD:0,SATISFACTORY:0,FAIR:0,POOR:0,"VERY POOR":0,SERIOUS:0,FAILED:0};
+  const cls = {ARTERIAL:0,COLLECTOR:0,LOCAL:0};
+  const surf = {ASPHALT:0,PCC:0,OTHER:0};
+
+  for (const f of feats) {
+    const p = f.properties || {};
+
+    const km = safeNum(p[COL_LENKM]);
+    if (km !== null) totalKm += km;
+
+    const r = normalizeRating(p[COL_RATING]);
+    if (pie[r] !== undefined) pie[r]++;
+
+    const bu = String(p[COL_BRANCH] || "").trim().toUpperCase();
+    if (cls[bu] !== undefined) cls[bu]++;
+
+    const st = String(p[COL_SURFACE] || "").trim().toUpperCase();
+    if (st.includes("ASPHALT")) surf.ASPHALT++;
+    else if (st.includes("PCC") || st.includes("CONCRETE")) surf.PCC++;
+    else surf.OTHER++;
+  }
+
+  document.getElementById("kpiKm").textContent =
+    totalKm.toLocaleString(undefined, { maximumFractionDigits: 1 });
+
+  pieChart.data.datasets[0].data =
+    [pie.GOOD,pie.SATISFACTORY,pie.FAIR,pie.POOR,pie["VERY POOR"],pie.SERIOUS,pie.FAILED];
+  pieChart.update();
+
+  classChart.data.datasets[0].data = [cls.ARTERIAL, cls.COLLECTOR, cls.LOCAL];
+  classChart.update();
+
+  surfaceChart.data.datasets[0].data = [surf.ASPHALT, surf.PCC, surf.OTHER];
+  surfaceChart.update();
+}
+const updateDashboardThrottled = throttle(updateDashboardFromViewport, 350);
+
+/* =========================
+   ZOOM TO DISTRICT (API bbox)
+========================= */
+async function zoomToDistrict(dist){
+  const r = await fetch(`${API_BASE}/district-bbox?district=${encodeURIComponent(dist)}`);
+  const bbox = await r.json();
+  if (bbox && bbox.length === 4){
+    map.fitBounds([[bbox[0], bbox[1]],[bbox[2], bbox[3]]], { padding: 60, duration: 800 });
+  }
+}
+
+/* =========================
+   TOOLTIP
+========================= */
+const popup = new maplibregl.Popup({ closeButton:false, closeOnClick:false });
+
+map.on("mousemove", LINE_LAYER, (e) => {
+  const f = e.features?.[0];
+  if (!f) return;
+  const p = f.properties || {};
+  map.getCanvas().style.cursor = "pointer";
+
+  popup.setLngLat(e.lngLat).setHTML(`
+    <div style="font-family:Arial;font-size:13px;">
+      <b>${p[COL_ROAD] ?? "-"}</b><br/>
+      District: ${p[COL_DISTRICT] ?? "-"}<br/>
+      PCI: ${p[COL_PCI] ?? "-"} (${p[COL_RATING] ?? "-"})
+    </div>
+  `).addTo(map);
+});
+map.on("mouseleave", LINE_LAYER, () => {
+  map.getCanvas().style.cursor = "";
+  popup.remove();
+});
+
+/* =========================
+   UI EVENTS
+========================= */
+pciSlider.addEventListener("input", () => {
+  pciVal.textContent = pciSlider.value;
+  applyFilter();
+});
+
+lenSelect.addEventListener("change", () => applyFilter());
+
+districtSelect.addEventListener("change", async () => {
+  await loadRoads();
+  applyFilter();
+  const dist = (districtSelect.value || "").trim();
+  if (dist) await zoomToDistrict(dist);
+});
+
+roadQuery.addEventListener("focus", () => openRoadDrop());
+roadQuery.addEventListener("input", () => {
+  openRoadDrop();
+  clearTimeout(window.__rq);
+  window.__rq = setTimeout(loadRoads, 250);
+});
+
+/* menu toggle */
+menuBtn.addEventListener("click", () => toggleRoadDrop());
+
+/* buttons */
+btnRoadClear.addEventListener("click", () => {
+  selectedRoads.clear();
+  // uncheck visible list
+  roadList.querySelectorAll("input[type=checkbox]").forEach(cb => cb.checked = false);
+  applyFilter();
+});
+
+btnRoadSelectAll.addEventListener("click", () => {
+  // select all currently listed roads
+  roadList.querySelectorAll(".roadItem").forEach(row => {
+    const name = row.querySelector("label")?.textContent;
+    const cb = row.querySelector("input[type=checkbox]");
+    if (name && cb){
+      cb.checked = true;
+      selectedRoads.add(name);
+    }
+  });
+  applyFilter();
+});
+
+btnRoadZoom.addEventListener("click", () => {
+  // zoom to filtered roads (rendered bbox)
+  map.once("idle", () => {
+    const bb = bboxFromRendered();
+    if (bb) map.fitBounds(bb, { padding: 70, duration: 800 });
+  });
+  applyFilter();
+});
+
+/* click outside closes dropdown */
+document.addEventListener("click", (e) => {
+  const roadBox = document.getElementById("roadFilterBox");
+  if (!roadBox.contains(e.target) && roadDrop.classList.contains("open")){
+    closeRoadDrop();
+  }
+});
+
+/* keep dashboard synced with extent */
+map.on("idle", updateDashboardThrottled);
+
+/* =========================
+   INITIAL LOAD
+========================= */
+let DATA_BOUNDS = null;
+
+async function init(){
+  try {
+    const res = await fetch(TILEJSON_URL);
+    const tj = await res.json();
+    if (tj && Array.isArray(tj.bounds) && tj.bounds.length === 4) {
+      const [w,s,e,n] = tj.bounds;
+      DATA_BOUNDS = [[w,s],[e,n]];
+    }
+  } catch (e) {
+    console.warn("TileJSON fetch failed:", e);
+  }
+
+  map.once("load", async () => {
+    if (DATA_BOUNDS) map.fitBounds(DATA_BOUNDS, { padding: 30, duration: 600 });
+
+    await loadDistricts();
+    await loadRoads();
+    applyFilter();
+  });
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+services:
+  postgis:
+    image: postgis/postgis:15-3.3
+    container_name: postgis
+    restart: always
+    environment:
+      POSTGRES_DB: gisdb
+      POSTGRES_USER: gisuser
+      POSTGRES_PASSWORD: gispass
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  martin:
+    image: ghcr.io/maplibre/martin
+    container_name: martin
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://gisuser:gispass@postgis:5432/gisdb
+    depends_on:
+      - postgis
+
+volumes:
+  pgdata:
