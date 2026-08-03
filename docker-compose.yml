@@ -5,8 +5,8 @@ services:
     restart: always
     environment:
       POSTGRES_DB: gisdb
-      POSTGRES_USER: gisuser
-      POSTGRES_PASSWORD: gispass
+      POSTGRES_USER: 
+      POSTGRES_PASSWORD: 
     ports:
       - "5433:5432"
     volumes:
@@ -19,7 +19,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: postgres://gisuser:gispass@postgis:5432/gisdb
+      DATABASE_URL: 
     depends_on:
       - postgis
 
